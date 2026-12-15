@@ -1,6 +1,12 @@
-# Content
+# Important notes
 
-[Basic of API](#Basic)
+- This documentation is based on the latest firmware.
+- Refer to the [API](api.js) for the latest commands.
+- Explore the [Demo App](https://github.com/bang-imvt/ZCamGuiOpen/) built with this API.
+- Press `Ctrl + Shift + I` in your browser to inspect the API calls used by `/www/index.html`.
+
+## Content
+Most of the HTTP API use the GET, the response is in JSON format.
 
 [Get camera information](#Get-camera-information)
 
@@ -32,28 +38,12 @@
 
 [WebSockets](#WebSockets)
 
-[Examples](#Examples)
+[Firmware Upgrade](#Firmware-Upgrade)
 
-## Must read !!!
-
-- Based on the latest firmware.
-- Please check the [referece code](api.js) for the latest command.
-
-## Basic
- ```HTTP
- GET /url
- ```
-
-```javascript
-{
-    "code":0,  // 0 is OK, 1 is NG
-    "desc":"demo",
-    "msg":"..."
-}
-```
+[Advanced Image Settings](#advanced-image-settings)
 
 ## Get camera information
-You can use this command as 'ping' to see if the camera is avaliable.
+You can use this endpoint as 'ping' to see if the camera is avaliable.
 
 ```HTTP
 GET /info
@@ -71,29 +61,19 @@ GET /info
 ```
 ## Session
 
-Most of the command under /ctrl/* require the ownership of session.
+Most commands under `/ctrl/*` require session ownership.
 
-Check session status, HTTP code 409 means that you are failed to get the session.
+Check session status (an HTTP `409` status code indicates that acquiring the session failed):
 ```HTTP
 GET /ctrl/session
 ```
 
-Quit the session. 
-
-Once you leave your control application, you'd better to quit the session.
+Quit the session (you should release the session before exiting your control application):
 ```HTTP
-GET /ctrl/session?action=quit 
-```
-
-Occupy the session
-
-Other cliet can NOT controll the camera before you quit this session.
-```HTTP
-GET /ctrl/session?action=occupy
+GET /ctrl/session?action=quit
 ```
 
 ## Date/Time
-It's recommend that sync the date/time every time you connect to the camera.
 ```HTTP
 GET /datetime?date=YYYY-MM-DD&time=hh:mm:ss
 ```
@@ -137,8 +117,8 @@ GET /ctrl/mode?action=query
 | rec       | video record                      |
 | rec_tl    | video timelapse record            |
 | pb        | playback mode                     |
-| cap       | still capture (not in E2)         |
-| cap_burst | burst still capture (not in E2)   |
+| cap       | still capture        |
+| cap_burst | burst still capture  |
 | standby   | standby                           |
 
 *_ing means it's recording or playbacking video
@@ -158,8 +138,6 @@ Switch to standby
 ```HTTP
 GET /ctrl/mode?action=to_standby
 ```
-
-Any command to /ctrl/* will exit the standby mode.
 
 Exit standby
 ```HTTP
@@ -183,57 +161,55 @@ GET /ctrl/rec?action=remain
 ```
 
 ## Camera settings
-You can control most of the settings in the camera, just like what you see in the camera's GUI.
+You can control most camera settings via HTTP, just as in the camera's GUI.
 
-There are three data types of the camera settings.
+Camera settings use three data types:
 
-| Type              | Description                                                   |
-| :---              |:----                                                          |
-| choice            | Use the item from the option list                             |
-| range             | Numberic value, from mininum value to maxinum value with step |
-| string            | Text value                                                    |
+| Type | Description |
+| :--- | :--- |
+| `choice` | One of the values from the option list |
+| `range` | Numeric value between `min` and `max` with a given `step` |
+| `string` | Text value |
 
-You should get the data type and status(readonly or not) of the setting before you change it.
-
-Each of the setting is bind to a key. 
+Each setting is identified by a `key`. Before modifying a setting, query it first to check its data type and whether it is read-only.
 
 ### Get
-Use the following interface to get setting.
+Use the following endpoint to query a setting:
 ```HTTP
-GET /ctrl/get?k=key
+GET /ctrl/get?k={key}
 ```
 
-Common get response.
+Common response format:
 ```javascript
 {
-    "code": 0,          // 0: key is supported; -1: key is not supported
-    "desc": "...", 
-    "key": "...",       // the key you want to get
-    "type": 1,          // 1: choice; 2: range; 3: string
-    "ro": 0,            // 1: read only, you can NOT change it; 
-                        // 0: you can change it
-    "value": "...",    // current value
+    "code": 0,      // 0: key is supported; -1: key is not supported
+    "desc": "...",
+    "key": "...",   // requested key
+    "type": 1,      // 1: choice; 2: range; 3: string
+    "ro": 0,        // 1: read-only (cannot be modified); 0: writable
+    "value": "..."  // current value
     // ...
 }
 ```
 
-For different types of the setting, it contains different JSON body.
-- Choice
-We use video_system for reference.
+The response body varies depending on the setting type:
+
+#### Choice
+Example using `iso`:
 ```javascript
 {
     "code": 0,
-    "desc": "...", 
-    "key": "vieo_system",               // key
-    "type": 1,                          // choice type
+    "desc": "...",
+    "key": "iso",                   // key
+    "type": 1,                      // choice type
     "ro": 0,
-    "value": "NTSC",                    // current value
-    "opts": ["NTSC", "PAL", "CINEMA"]   // valid choices
+    "value": "400",                 // current value
+    "opts": ["400", "800", "1600"]  // valid choices
 }
 ```
 
-- Range
-We use contrast for reference.
+#### Range
+Example using `contrast`:
 ```javascript
 {
     "code": 0,
@@ -242,265 +218,192 @@ We use contrast for reference.
     "type": 2,          // range type
     "ro": 0,
     "value": 52,        // current value
-    "min": 0,           // min value
-    "max": 100,         // max value
-    "step": 1           // min step
+    "min": 0,           // minimum value
+    "max": 100,         // maximum value
+    "step": 1           // step size
 }
 ```
 
-- String
+#### String
+Example using `sn`:
 ```javascript
 {
     "code": 0,
     "desc": "string",
     "key": "sn",
-    "type": 3,              //string type
+    "type": 3,              // string type
     "ro": 1,
     "value": "329A0010009"  // current value
 }
 ```
 
 ### Set
-To set setting, use the following interface.
+Use the following endpoint to update a setting:
 ```HTTP
-GET /ctrl/set?key=value
+GET /ctrl/set?{key}={value}
 ```
+
+Response:
 ```javascript
 {
-    "code": 0, // 0:OK; 
+    "code": 0, // 0: OK
     "desc": "",
     "msg": ""
 }
 ```
 
 ### Supported keys
-Check the check [referece code](api.js).
+Refer to the [reference code](api.js).
 
 ## Network setting
-E2's Ethernet supports three IP modes:
-- Router, work as DHCP client, get IP from your local router.
-
-    ```HTTP
-    GET /ctrl/network?action=set&mode=Router
-    ```
-
-- Direct, work as DHCP server, assin IP to the connected computer. IP is 10.98.32.1.
-
-    ```HTTP
-    GET /ctrl/network?action=set&mode=Direct
-    ```
-
-- Static
-
-    ```HTTP
-    GET /ctrl/network?action=set&mode=Static&ipaddr=192.168.1.100&netmask=255.255.255.0&gateway=192.168.1.1
-    GET /ctrl/network?action=set&mode=Static&ipaddr=192.168.1.100&netmask=255.255.255.0&gateway=192.168.1.1&dns=8.8.8.8
-    ```
-
-Get infomation about the currently-selected IP mode:
-
-```HTTP
-GET /ctrl/network?action=query
-```
-
-Get infomation about the Ethernet and TCP/IP configuration
-
-```HTTP
-GET /ctrl/network?action=info
-```
+Refer to the [Api.network](api.js).
 
 ## Network streaming
+Two streams are available for network streaming:
 
-In Z CAM E2, there are two streams could be used for streaming.
+- **App Stream 1** (`app_stream1`): The default network stream when in-camera file recording is required.
+- **App Stream 2** (`app_stream2`): Enable this stream when you need dual streaming.
 
-Stream 0
+> **Note:** The `/ctrl/send_stream` endpoint is deprecated. Please use the endpoints below instead.
 
-By default, it's used as the file recording in stroage card. The resolution and fps is controlled by 'movfmt' and 'movvfr'. The encoder is set by 'video_encoder' in /ctrl/set interface.
-
-Stream 1
-
-By default, it's used by the network streaming. The resolution is limited by the stream 0, it can NOT be larger than the stream 0. By default, the fps is 25 or 30, the encoder is H.264. The maxinum resolution and fps is 4KP30.
-
-
-### Alter the stream source
-
-Using the stream 1 as the network streaming source is recommend.
-If the stream 1 can NOT meet your requirement, you can use the stream 0 as the network stream source. 
-
-However, in this case, you can't record the stream to file.
-
-Change the stream source of network streaming.
 ```HTTP
-GET /ctrl/set?send_stream=Stream0
-GET /ctrl/set?send_stream=Stream1
+GET /ctrl/stream_setting?index=app_stream2&venc=h265&bitwidth=8
 ```
 
-### Buildin stream service
+### Streaming services
 
-- MJPEG over HTTP
+- **RTSP**
+  ```
+  rtsp://{ip}/live_stream
+  rtsp://{ip}/live_stream2
+  rtsp://{ip}/multicast_stream
+  rtsp://{ip}/multicast_stream2
+  rtsp://{ip}/sub_stream
+  ```
+- **SRT**
 
-    **Not every model support the MJPEG over HTTP**
-    ```HTTP
-    GET /mjpeg_stream
-    ```
+  Both caller and listener modes are supported. Set the `r` parameter to `stream1` or `stream2` in the SRT URL.
 
-- RTSP
-    ```
-    rtsp://ip/live_stream
-    ```
+- **SSP**
 
-- SSP
+  Pulls App Stream 1 by default. See [libssp](https://github.com/imaginevision/libssp) for more information.
 
-  See [libssp](https://github.com/imaginevision/libssp)
-- RTMP
-- SRT
+- **RTMP**
 
-### Advance setting
+  Supported. Check [Api.streaming.rtmp](api.js) for configuration details.
 
-Change the setting
+### Advanced settings
+
+#### Query stream settings
 ```HTTP
-GET /ctrl/stream_setting
-```
-| param             | description                       |
-| :---              |:----                              |
-| index             | stream0/stream1                   |
-| width             | video width                       |
-| height            | video height                      |
-| bitrate           | encode bitrate (bps)              |
-| split             | in seconds (less than 5 minutes)  |
-| fps               | fps of the stream data            |
-| venc              | video encoder                     |
-| bitwidth          | bit width of the H.265            |
-
-As metion above, by default, stream 1 is used by network streaming, you can change the setting of the stream.
-
-Change the resolution
-```HTTP
-GET /ctrl/stream_setting?index=stream1&width=1920&height=1080
-GET /ctrl/stream_setting?index=stream1&width=848&height=480
-GET /ctrl/stream_setting?index=stream1&width=3840&height=2160
-```
-***The width/height must be 2 pixel alignment***
-
-***You must take care of the aspect ratio***
-
-***You must stop the streaming before you change the size***
-
-Change the encoder
-```HTTP
-GET /ctrl/stream_setting?index=stream1&venc=h265
+GET /ctrl/stream_setting?action=query&index=app_stream1
+GET /ctrl/stream_setting?action=query&index=app_stream2
 ```
 
-Change the bit width of H.265
+| Parameter | Description |
+| :--- | :--- |
+| `index` | Stream index (`app_stream1` / `app_stream2`) |
+| `width` | Video width (in pixels) |
+| `height` | Video height (in pixels) |
+| `bitrate` | Encoder bitrate (bps) |
+| `split` | Split duration (in seconds) |
+| `fps` | Stream frame rate (fps) |
+| `encoderType` | Video encoder (`venc` when setting) |
+| `bitwidth` | Bit depth for H.265 (`8` or `10`) |
+| `gop_n` | GOP size |
+
+As mentioned above, App Stream 1 is used for network streaming by default. You can modify its settings using the endpoints below. The App Stream 2 is for high resolution and high framerate use case.
+
+#### Change resolution
 ```HTTP
-GET /ctrl/stream_setting?index=stream1&bitwidth=10
-GET /ctrl/stream_setting?index=stream1&bitwidth=8
+GET /ctrl/stream_setting?index=app_stream1&width=1280&height=720
 ```
 
-Query the setting
+> **Note:**
+> - `width` and `height` must be 2-pixel aligned (even numbers).
+> - Maintain the proper aspect ratio.
+> - Stop streaming before changing the resolution.
+
+#### Change encoder
 ```HTTP
-GET /ctrl/stream_setting?action=query
+GET /ctrl/stream_setting?index=app_stream1&venc=h264&bitwidth=8
 ```
 
-### Change the bitrate on the fly
-We don't need to stop the stream, if we only change the bitrate
+#### Change H.265 bit depth
 ```HTTP
-GET /ctrl/stream_setting?index=stream1&bitrate=2000000
+GET /ctrl/stream_setting?index=app_stream1&venc=h265&bitwidth=8
+GET /ctrl/stream_setting?index=app_stream1&venc=h265&bitwidth=10
 ```
 
-### Recommend stream settings
-
-| Stream resolutin & fps    | File resolution & fps  | send_stream | Notes                                     |
-|:--                        | :--                    | :--         | :--                                       |
-| 4KP30 or smaller          | 4KP30                  | Stream1     | set movfmt=4KP30                          |
-| 4KP30 or smaller          | 4KP60                  | Stream1     | set movfmt=4KP60                          |
-| 4KP60                     | not supported          | Stream0     | fw <= 0.82, set movfmt=4KP60              |
-| 4KP60                     | 4KP60                  | Stream1     | fw > 0.82, set movfmt=4KP60               |
-| 4KP120                    | not supported          | Stream0     | fw > 0.82, set movfmt=4KP30, movfr=120    |
-
-### Streaming 4KP30/1080P30/720P30
-Check two item first:
-1. make sure the movie format is 4KP30 and VFR is off.
-    ```HTTP
-    GET /ctrl/get?k=movfmt
-    GET /ctrl/get?k=movvfr
-    ```
-    If not, use /ctrl/set to force it to 4KP30, VFR off.
-    ```HTTP
-    GET /ctrl/set?movfmt=4KP30
-    GET /ctrl/set?movvfr=Off
-    ```
-2. the stream 1 is idle
-    ```HTTP
-    GET /ctrl/stream_setting?index=stream1&action=query
-    ```
-
-3840x2160, 40Mbps
+#### Change bitrate on the fly
 ```HTTP
-GET /ctrl/stream_setting?index=stream1&width=3840&height=2160&bitrate=40000000
+GET /ctrl/stream_setting?index=app_stream1&bitrate=2000000
 ```
 
-1920x1080, 10Mbps
-```HTTP
-GET /ctrl/stream_setting?index=stream1&width=1920&height=1080&bitrate=10000000
-```
+### Streaming 4KP30 / 1080P30 / 720P30
+1. Configure the project resolution and frame rate:
+   ```HTTP
+   GET /ctrl/set?resolution=4K
+   GET /ctrl/set?project_fps=30
+   GET /ctrl/set?movvfr=Off
+   ```
+2. Configure the stream settings:
+   - **3840x2160, 40 Mbps**
+     ```HTTP
+     GET /ctrl/stream_setting?index=app_stream1&width=3840&height=2160&bitrate=40000000
+     ```
+   - **1920x1080, 10 Mbps**
+     ```HTTP
+     GET /ctrl/stream_setting?index=app_stream1&width=1920&height=1080&bitrate=10000000
+     ```
+   - **1280x720, 2 Mbps**
+     ```HTTP
+     GET /ctrl/stream_setting?index=app_stream1&width=1280&height=720&bitrate=2000000
+     ```
+3. Start pulling the stream
 
-1280x720, 2Mbps
-```HTTP
-GET /ctrl/stream_setting?index=stream1&width=1280&height=720&bitrate=2000000
-```
+### Streaming 4KP60
+1. Configure the project resolution and frame rate:
+   ```HTTP
+   GET /ctrl/set?resolution=4K
+   GET /ctrl/set?project_fps=60
+   GET /ctrl/set?movvfr=Off
+   ```
+2. Configure the stream parameters:
+   ```HTTP
+   GET /ctrl/stream_setting?index=app_stream1&width=3840&height=2160&fps=60
+   ```
+3. Start pulling the stream
 
-### Stream the 4KP60
-Check two item first:
-1. make sure the movie format is 4KP60 and VFR is off.
-    ```HTTP
-    GET /ctrl/get?k=movfmt
-    GET /ctrl/get?k=movvfr
-    ```
-    If not, use /ctrl/set to force it to 4KP60, VFR off.
-    ```HTTP
-    GET /ctrl/set?movfmt=4KP60
-    GET /ctrl/set?k=movvfr=Off
-    ```
-2. the stream 0 is idle (fw <= 0.82 )
-    ```HTTP
-    GET /ctrl/stream_setting?index=stream0&action=query
-    ```
-Firmware older than 0.82(included), stream out any fps higher than 30, we need to use the stream 0.
-In this case, we can not record the stream to the file.
-```HTTP
-GET /ctrl/set?send_stream=Stream0
-```
+### Streaming 4KP120
+1. Configure the project resolution and frame rate:
+   ```HTTP
+   GET /ctrl/set?resolution=4K
+   GET /ctrl/set?project_fps=60
+   GET /ctrl/set?movvfr=120
+   ```
+2. Configure App Stream 2
+   ```HTTP
+   GET /ctrl/stream_setting?index=app_stream2&width=3840&height=2160&fps=120
+   ```
+3. Start pulling the stream.
 
-Firmware newer than 0.83(included), E2 support recording the 4KP60 file and stream out 4K60 at the same time.
-```HTTP
-GET /ctrl/stream_setting?index=stream1&width=3840&height=2160&bitrate=30000000
-GET /ctrl/stream_setting?index=stream1&fps=60
-```
-
-Both of the above command is supported with 0.83 or later firmware, our suggestion is to use the method 1.
-
-### Stream the 4KP120
-Check two item first:
-1. make sure the movie format is 4K and VFR is 120.
-    ```HTTP
-    GET /ctrl/get?k=movfmt
-    GET /ctrl/get?k=movvfr
-    ```
-
-    If not, use /ctrl/set to force it to 4KP, VFR 120.
-    ```HTTP
-    GET /ctrl/set?movfmt=4KP30
-    GET /ctrl/set?k=movvfr=120
-    ```
-2. the stream 0 is idle
-    ```HTTP
-    GET /ctrl/stream_setting?index=stream0&action=query
-    ```
-We need to use the stream 0 to send out the 120 fps stream. In this case, we can not record the stream to the file.
-```HTTP
-GET /ctrl/set?send_stream=Stream0
-```
+### Dual Streaming
+1. Configure the project resolution and frame rate:
+   ```HTTP
+   GET /ctrl/set?resolution=4K
+   GET /ctrl/set?project_fps=60
+   GET /ctrl/set?movvfr=Off
+   ```
+2. Configure App Stream 2
+   ```HTTP
+   GET /ctrl/stream_setting?index=app_stream2&width=3840&height=2160&fps=60
+   ```
+3. Configure App Stream 1
+   ```HTTP
+   GET /ctrl/stream_setting?index=app_stream2&width=1280&height=720&fps=30
+   ```
+3. Start pulling the stream.
 
 ## Focus & Zoom control
 ### Auto Focus
@@ -590,25 +493,7 @@ GET /ctrl/mag?action=query
 ```
 
 ## Pan Tilt control
-If pan-tilt device is connect to the camera, the camera can control it via the Pelco-D protocal. We provide the HTTP command to control the pan-tilt.
-```HTTP
-GET /ctrl/pt?action=direction&speed=N
-```
-| action            | description                |
-| :---              |:----                       |
-| left              | pan left                   |
-| right             | pan right                  |
-| up                | tilt up                    |
-| down              | tilt             |
-| leftup            |   |
-| leftdown          |   |
-| rightup           |   |
-| rightdown         |   |
-| stop              | stop pan-tilt              |
-
-The range of speed is 0-0x3f, larger value means faster speed.
-
-**The UART role must be set to PelcoD to use this feature**
+Refer to  [Api.pt](api.js).
 
 ## Card management
 
@@ -719,76 +604,29 @@ GET /DCIM/110ZCAME/ZCAM0100_0000_201811121522.MOV?act=info
 ```
 
 ## WebSockets
-
 ```
 ws{s}://host:81
 ```
 
-
-## Examples
-For controlling the camera, we put a plain web page in /www/index.html to show how it work.
-
-### Sequence to start controlling the camera
-```HTTP
-GET /info
-GET /ctrl/session
-GET /datetime?date=YYYY-MM-DD&time=hh:mm:ss
-GET /ctrl/mode?action=query
-GET /ctrl/get?k=iso
-GET /ctrl/get?k=movfmt
+## Firmware Upgrade
+Upload firmware
+```
+POST /uploadfirmware
 ```
 
-Verify the session before any changes will help you to avoid multiple control client issue.
-
-*Take /www/html/controller.html as your reference*
-
-### Change the movie format
-Movie format in firmware means the resolution and fps in the record file. Just like other /ctrl/set settings, we need to get first then set it later.
-```HTTP
-GET /ctrl/get?k=movfmt
+Check before upgrade
 ```
-Parse the JSON to find out what movie formats are supported, then set it to camera.
-```HTTP
-GET /ctrl/set?movfmt=4KP30
+GET /ctrl/upgrade?action=fw_check
 ```
 
-The supported list of movie format depends on many items:
-- Video System (PAL/NTSC/CINEMA)
-- WDR mode
-
-**You can NOT change the movfmt & movvfr if the stream 0 is working!!!**
-
-*Take /www/html/controller.html as your reference*
-
-### Set the split duration to a shorter value
-To avoid corrupted file, Z CAM E2 split the record file to many clips if it do a long duration recording.
-Some of the users would like to use a very short split duration.
-
-We consider the duration in playback domain.
-
-If VFR is Off, it will split to a new file every 5 seconds(wall clock).
-```HTTP
-GET /ctrl/stream_setting?index=stream0&split=5
+Run the upgrade
+```
+GET /ctrl/upgrade?action=run
 ```
 
-If VFR is on and playback frame is VFR, it will split to a new file every 5 seconds(wall clock).
-```HTTP
-GET /ctrl/stream_setting?index=stream0&split=5
-```
+## Advanced Image Settings
 
-If VFR is on, and playback frame is default. e.g. VFR is 120, movie format is 4K30. It will split to a new file every 20 seconds(wall clock).
-```HTTP
-GET /ctrl/stream_setting?index=stream0&split=5
-```
-## Knee/Slope based curve
-It's used for some broadcast case, it could be adjusted by remote controller.
-
-Set the image profile to 'customized curve 2', to activate Gamma/Black Level/Black Gamma/Knee features
-```HTTP
-GET /ctrl/set?lut=Customized 2
-```
-
-#### Gamma
+### Gamma
 Choose the base curve for your adjustment, options:
 - Rec709
 - sRGB
