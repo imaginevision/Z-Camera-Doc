@@ -1,13 +1,20 @@
 class HttpError extends Error {
-    constructor(status, message, data = null) {
+    constructor(status, message, data = null, headers = null) {
         super(message);
         this.status = status;
         this.name = 'HttpError';
         this.data = data;
+        this.headers = headers;
+    }
+
+    getHeader(name) {
+        return this.headers ? this.headers.get(name) : null;
     }
 }
 
 class Api {
+    static onError = null;
+
     static async request(url, options = {}) {
         const timeout = (options && options.timeout) || 5000;
         const fetchOptions = options ? { ...options } : {};
@@ -47,7 +54,11 @@ class Api {
                         console.error(`HTTP error! status: ${response.status} ${url}`);
                         break;
                 }
-                throw new HttpError(response.status, response.statusText, errorData);
+                const httpError = new HttpError(response.status, response.statusText, errorData, response.headers);
+                if (Api.onError) {
+                    Api.onError(httpError);
+                }
+                throw httpError;
             }
             const text = await response.text();
             return text ? JSON.parse(text) : null;
@@ -440,6 +451,11 @@ class Api {
         export: () => this.request('/prf/export')
     }
 
+    static log = {
+        export: () => this.request('/log/export')
+    }
+
+
     static security = {
         https: () => this.ctrl.get("https_on"),
         setHttps: (enable) => this.ctrl.set("https_on", enable),
@@ -766,6 +782,7 @@ class Api {
             get: (which) => this.request(`/ctrl/gamma?action=get&option=${which}`),
             base : {
                 query: () => this.request('/ctrl/gamma?action=get&option=gamma'),
+                setBase: (base) => this.request(`/ctrl/gamma?action=set&option=gamma&base=${base}`),
                 setPower: (base, power) => this.request(`/ctrl/gamma?action=set&option=gamma&base=${base}&power=${power}`)
             },
             blackLevel: {
@@ -809,7 +826,9 @@ class Api {
     static framing = {
         enableDetect: (enable) => this.request(`/ctrl/framing/detect?enable=${enable}`),
         enableTrace: (enable) => this.request(`/ctrl/framing/trace?enable=${enable}`),
+
         setTraceTarget: (id) => this.request(`/ctrl/framing/trace_target?id=${id}`),
+        setTraceTargets: (ids) => this.request(`/ctrl/framing/trace_targets?id=${ids.join(',')}`),
 
         setStartPos: (index) => this.request(`/ctrl/framing/start_position?index=${index}`),
 
@@ -863,6 +882,9 @@ class Api {
         setTargetNum: (num) => this.request(`/ctrl/framing/target_num?num=${num}`),
         getTargetNum: () => this.request(`/ctrl/framing/target_num`),
 
+        setTargetWaitTime: (time) => this.request(`/ctrl/framing/target_action_wait?time=${time}`),
+        getTargetWaitTime: () => this.request('/ctrl/framing/target_action_wait'),
+
         setLockTilt: (enable) => this.request(`/ctrl/framing/tilt_lock?enable=${enable}`),
         getLockTilt: () => this.request(`/ctrl/framing/tilt_lock`),
 
@@ -910,6 +932,12 @@ class Api {
         setSpeedSensitivity: (sensitivity) => this.request(`/ctrl/framing/speed?sensitivity=${sensitivity}`),
         setSpeedAcceleration: (acceleration) => this.request(`/ctrl/framing/speed?acceleration=${acceleration}`),
 
+        setLeadRoomEffect: (level) => this.request(`/ctrl/framing/lead_room_effect?level=${level}`),
+        getLeadRoomEffect: () => this.request('/ctrl/framing/lead_room_effect'),
+
+        setFaceAssist: (enable) => this.request(`/ctrl/framing/face_assist?enable=${enable}`),
+        getFaceAssist: () => this.request('/ctrl/framing/face_assist'),
+
         exportFramingProfile: () => this.request('/ctrl/framing/export'),
     }
 
@@ -932,7 +960,8 @@ class Api {
     static upgrade = {
         check: () => this.request("/ctrl/upgrade?action=fw_check", {timeout: 20000}),
         run: () => this.request("/ctrl/upgrade?action=run"),
-        uiCheck: () => this.request("/ctrl/upgrade?action=ui_check")
+        uiCheck: () => this.request("/ctrl/upgrade?action=ui_check"),
+        storageCheck: () => this.request("/ctrl/upgrade?action=storage_check")
     }
 
     static files = {
